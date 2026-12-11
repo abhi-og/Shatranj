@@ -7,7 +7,6 @@
 **Play against three distinct chess AI architectures — from a personal style clone to an adaptive Q-learning bot and Stockfish 19 WASM.**
 
 <p>
-  <a href="https://github.com/abhi-og/Shatranj">Repository</a> ·
   <a href="https://github.com/abhi-og">GitHub (@abhi-og)</a>
 </p>
 
