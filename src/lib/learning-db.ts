@@ -1,3 +1,4 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,15 +45,47 @@ export interface LearningStats {
   }>;
 }
 
-let dbInstance: DatabaseSync | null = null;
+let sqliteInstance: DatabaseSync | null = null;
+let supabaseInstance: SupabaseClient | null = null;
 
 export function normalizeFenKey(fen: string): string {
-  // Board placement, active color, castling availability, en passant target square
   return fen.trim().split(/\s+/).slice(0, 4).join(' ');
 }
 
-export function getLearningDb(): DatabaseSync {
-  if (dbInstance) return dbInstance;
+export function getExperienceParams(totalGames: number): {
+  experienceLevel: number;
+  effectiveDepth: number;
+  randomnessCp: number;
+  explorationConstant: number;
+} {
+  const experienceLevel = Math.min(100, Math.round((totalGames / 50) * 100));
+  const effectiveDepth = totalGames < 5 ? 1 : totalGames < 20 ? 2 : 3;
+  const randomnessCp = Math.max(15, Math.round(180 * Math.exp(-totalGames / 18)));
+  const explorationConstant = Math.max(0.25, 1.4 * Math.exp(-totalGames / 35));
+
+  return {
+    experienceLevel,
+    effectiveDepth,
+    randomnessCp,
+    explorationConstant,
+  };
+}
+
+function getSupabaseClient(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+
+  if (!supabaseInstance) {
+    supabaseInstance = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return supabaseInstance;
+}
+
+function getSqliteDb(): DatabaseSync {
+  if (sqliteInstance) return sqliteInstance;
 
   const dataDir = path.join(process.cwd(), 'data');
   if (!fs.existsSync(dataDir)) {
@@ -92,34 +125,25 @@ export function getLearningDb(): DatabaseSync {
     );
   `);
 
-  dbInstance = db;
+  sqliteInstance = db;
   return db;
 }
 
-export function getExperienceParams(totalGames: number): {
-  experienceLevel: number;
-  effectiveDepth: number;
-  randomnessCp: number;
-  explorationConstant: number;
-} {
-  // Starts very weak at 0 games (depth 1, ±180 cp randomness)
-  // Smoothly improves over 50+ games to depth 3, ±15 cp randomness
-  const experienceLevel = Math.min(100, Math.round((totalGames / 50) * 100));
-  const effectiveDepth = totalGames < 5 ? 1 : totalGames < 20 ? 2 : 3;
-  const randomnessCp = Math.max(15, Math.round(180 * Math.exp(-totalGames / 18)));
-  const explorationConstant = Math.max(0.25, 1.4 * Math.exp(-totalGames / 35));
-
-  return {
-    experienceLevel,
-    effectiveDepth,
-    randomnessCp,
-    explorationConstant,
-  };
-}
-
-export function getMovesForFen(fen: string): PositionMoveRow[] {
-  const db = getLearningDb();
+export async function getMovesForFen(fen: string): Promise<PositionMoveRow[]> {
   const fenKey = normalizeFenKey(fen);
+  const sb = getSupabaseClient();
+
+  if (sb) {
+    const { data, error } = await sb
+      .from('position_moves')
+      .select('fen_key, move_uci, visits, wins, draws, losses, q_value, last_updated')
+      .eq('fen_key', fenKey);
+
+    if (error) throw new Error(`Supabase getMovesForFen error: ${error.message}`);
+    return (data ?? []) as PositionMoveRow[];
+  }
+
+  const db = getSqliteDb();
   const stmt = db.prepare(
     `SELECT fen_key, move_uci, visits, wins, draws, losses, q_value, last_updated
      FROM position_moves
@@ -128,8 +152,65 @@ export function getMovesForFen(fen: string): PositionMoveRow[] {
   return stmt.all(fenKey) as unknown as PositionMoveRow[];
 }
 
-export function getLearningStats(): LearningStats {
-  const db = getLearningDb();
+export async function getLearningStats(): Promise<LearningStats> {
+  const sb = getSupabaseClient();
+
+  if (sb) {
+    const [gamesRes, recentRes, movesRes, topMovesRes] = await Promise.all([
+      sb.from('games').select('outcome'),
+      sb
+        .from('games')
+        .select('id, bot_color, outcome, reason, plies, created_at')
+        .order('id', { ascending: false })
+        .limit(10),
+      sb.from('position_moves').select('fen_key, visits'),
+      sb
+        .from('position_moves')
+        .select('fen_key, move_uci, visits, wins, losses, q_value')
+        .gte('visits', 1)
+        .order('visits', { ascending: false })
+        .limit(8),
+    ]);
+
+    if (gamesRes.error) throw new Error(gamesRes.error.message);
+    if (recentRes.error) throw new Error(recentRes.error.message);
+    if (movesRes.error) throw new Error(movesRes.error.message);
+    if (topMovesRes.error) throw new Error(topMovesRes.error.message);
+
+    const allGames = gamesRes.data ?? [];
+    const totalGames = allGames.length;
+    let wins = 0;
+    let draws = 0;
+    let losses = 0;
+    for (const g of allGames) {
+      if (g.outcome === 'win') wins++;
+      else if (g.outcome === 'draw') draws++;
+      else if (g.outcome === 'loss') losses++;
+    }
+
+    const allMoves = movesRes.data ?? [];
+    const uniquePositions = new Set(allMoves.map((m) => m.fen_key)).size;
+    const uniqueMovePairs = allMoves.length;
+    const totalVisits = allMoves.reduce((sum, m) => sum + (m.visits ?? 0), 0);
+    const params = getExperienceParams(totalGames);
+
+    return {
+      totalGames,
+      wins,
+      draws,
+      losses,
+      uniquePositions,
+      uniqueMovePairs,
+      totalVisits,
+      experienceLevel: params.experienceLevel,
+      effectiveDepth: params.effectiveDepth,
+      randomnessCp: params.randomnessCp,
+      recentGames: (recentRes.data ?? []) as GameRecordRow[],
+      topMoves: (topMovesRes.data ?? []) as LearningStats['topMoves'],
+    };
+  }
+
+  const db = getSqliteDb();
 
   const gameAgg = db
     .prepare(
@@ -198,17 +279,104 @@ export function getLearningStats(): LearningStats {
   };
 }
 
-export function recordGameOutcome(params: {
+export async function recordGameOutcome(params: {
   botColor: 'w' | 'b';
   outcome: 'win' | 'loss' | 'draw';
   reason: string;
   moves: Array<{ fen: string; moveUci: string }>;
   pgn?: string;
-}): LearningStats {
-  const db = getLearningDb();
+}): Promise<LearningStats> {
   const now = new Date().toISOString();
   const baseReward =
     params.outcome === 'win' ? 1.0 : params.outcome === 'loss' ? -1.0 : 0.05;
+
+  const sb = getSupabaseClient();
+
+  if (sb) {
+    const { error: gameErr } = await sb.from('games').insert({
+      bot_color: params.botColor,
+      outcome: params.outcome,
+      reason: params.reason,
+      plies: params.moves.length,
+      pgn: params.pgn ?? null,
+      created_at: now,
+    });
+    if (gameErr) throw new Error(`Supabase insert game error: ${gameErr.message}`);
+
+    const n = params.moves.length;
+    if (n > 0) {
+      const fenKeys = Array.from(
+        new Set(params.moves.map((m) => normalizeFenKey(m.fen)))
+      );
+
+      const { data: existingRows, error: fetchErr } = await sb
+        .from('position_moves')
+        .select('fen_key, move_uci, visits, wins, draws, losses, q_value')
+        .in('fen_key', fenKeys);
+
+      if (fetchErr) throw new Error(`Supabase fetch moves error: ${fetchErr.message}`);
+
+      const stateMap = new Map<
+        string,
+        {
+          fen_key: string;
+          move_uci: string;
+          visits: number;
+          wins: number;
+          draws: number;
+          losses: number;
+          q_value: number;
+        }
+      >();
+
+      for (const row of existingRows ?? []) {
+        stateMap.set(`${row.fen_key}|${row.move_uci}`, row);
+      }
+
+      for (let i = 0; i < n; i++) {
+        const fenKey = normalizeFenKey(params.moves[i].fen);
+        const moveUci = params.moves[i].moveUci;
+        const mapKey = `${fenKey}|${moveUci}`;
+
+        const discount = Math.pow(0.97, n - 1 - i);
+        const reward = baseReward * discount;
+
+        const prev = stateMap.get(mapKey);
+        const prevVisits = prev?.visits ?? 0;
+        const newVisits = prevVisits + 1;
+        const prevQ = prev?.q_value ?? 0;
+        const alpha = Math.max(0.15, 1 / newVisits);
+        const newQ = prevQ + alpha * (reward - prevQ);
+
+        stateMap.set(mapKey, {
+          fen_key: fenKey,
+          move_uci: moveUci,
+          visits: newVisits,
+          wins: (prev?.wins ?? 0) + (params.outcome === 'win' ? 1 : 0),
+          draws: (prev?.draws ?? 0) + (params.outcome === 'draw' ? 1 : 0),
+          losses: (prev?.losses ?? 0) + (params.outcome === 'loss' ? 1 : 0),
+          q_value: Number(newQ.toFixed(4)),
+        });
+      }
+
+      const upserts = Array.from(stateMap.values()).map((r) => ({
+        ...r,
+        last_updated: now,
+      }));
+
+      const { error: upsertErr } = await sb
+        .from('position_moves')
+        .upsert(upserts, { onConflict: 'fen_key,move_uci' });
+
+      if (upsertErr) {
+        throw new Error(`Supabase upsert moves error: ${upsertErr.message}`);
+      }
+    }
+
+    return getLearningStats();
+  }
+
+  const db = getSqliteDb();
 
   const insertGame = db.prepare(
     `INSERT INTO games (bot_color, outcome, reason, plies, pgn, created_at)
@@ -248,7 +416,6 @@ export function recordGameOutcome(params: {
     for (let i = 0; i < n; i++) {
       const { fen, moveUci } = params.moves[i];
       const fenKey = normalizeFenKey(fen);
-      // Temporal credit assignment: moves closer to the end receive stronger signal
       const discount = Math.pow(0.97, n - 1 - i);
       const reward = baseReward * discount;
 
@@ -265,7 +432,6 @@ export function recordGameOutcome(params: {
       const prevVisits = existing?.visits ?? 0;
       const newVisits = prevVisits + 1;
       const prevQ = existing?.q_value ?? 0;
-      // Incremental Q-learning update with learning rate floor 0.15
       const alpha = Math.max(0.15, 1 / newVisits);
       const newQ = prevQ + alpha * (reward - prevQ);
 
@@ -296,8 +462,23 @@ export function recordGameOutcome(params: {
   return getLearningStats();
 }
 
-export function resetLearningDb(): LearningStats {
-  const db = getLearningDb();
+export async function resetLearningDb(): Promise<LearningStats> {
+  const sb = getSupabaseClient();
+
+  if (sb) {
+    const { error: e1 } = await sb
+      .from('position_moves')
+      .delete()
+      .gte('visits', 0);
+    if (e1) throw new Error(`Supabase reset position_moves error: ${e1.message}`);
+
+    const { error: e2 } = await sb.from('games').delete().gte('id', 0);
+    if (e2) throw new Error(`Supabase reset games error: ${e2.message}`);
+
+    return getLearningStats();
+  }
+
+  const db = getSqliteDb();
   db.exec('DELETE FROM position_moves; DELETE FROM games;');
   return getLearningStats();
 }

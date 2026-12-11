@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "TriMind Chess — 3-Bot AI Arena",
+  title: "Shatranj — 3-Bot Chess AI Arena",
   description:
     "Play against three distinct chess AI architectures: Personal Style Clone, Experience-Based Learning AI, and Stockfish 19 WASM.",
 };

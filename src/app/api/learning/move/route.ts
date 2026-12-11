@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing valid FEN' }, { status: 400 });
     }
 
-    const stats = getLearningStats();
+    const stats = await getLearningStats();
     const { effectiveDepth, randomnessCp, explorationConstant, experienceLevel } =
       getExperienceParams(stats.totalGames);
 
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Fetch learned Q-values & visit counts for this exact position
-    const learnedRows = getMovesForFen(fen);
+    const learnedRows = await getMovesForFen(fen);
     const learnedMap = new Map(learnedRows.map((r) => [r.move_uci, r]));
     const totalPosVisits = learnedRows.reduce((acc, r) => acc + r.visits, 0);
 

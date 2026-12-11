@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
         typeof m?.fen === 'string' && typeof m?.moveUci === 'string'
     );
 
-    const stats = recordGameOutcome({
+    const stats = await recordGameOutcome({
       botColor,
       outcome,
       reason: typeof reason === 'string' ? reason : 'completed',

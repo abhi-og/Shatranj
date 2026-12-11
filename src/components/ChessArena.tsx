@@ -557,7 +557,7 @@ export function ChessArena() {
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-emerald-400" />
             <h1 className="text-xl font-bold tracking-tight text-zinc-100">
-              TriMind Chess Arena
+              Shatranj
             </h1>
           </div>
           <p className="text-xs text-zinc-400 mt-0.5">

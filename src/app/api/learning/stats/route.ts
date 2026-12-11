@@ -5,7 +5,7 @@ export async function GET(_req: NextRequest) {
   try {
     // Accessing request url opts out of static prerendering under cacheComponents
     void _req.url;
-    const stats = getLearningStats();
+    const stats = await getLearningStats();
     return NextResponse.json(stats, {
       headers: { 'Cache-Control': 'no-store' },
     });

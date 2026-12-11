@@ -3,7 +3,7 @@ import { resetLearningDb } from '@/lib/learning-db';
 
 export async function POST() {
   try {
-    const stats = resetLearningDb();
+    const stats = await resetLearningDb();
     return NextResponse.json({ ok: true, stats });
   } catch (err) {
     console.error('Error in /api/learning/reset:', err);
