@@ -1,36 +1,102 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<div align="center">
+
+<p><sub>SHATRANJ · ABHI-OG · 3-BOT CHESS AI ARENA</sub></p>
+
+# ♟️ Shatranj
+
+**Play against three distinct chess AI architectures — from a personal style clone to an adaptive Q-learning bot and Stockfish 19 WASM.**
+
+<p>
+  <a href="https://github.com/abhi-og/Shatranj">Repository</a> ·
+  <a href="https://github.com/abhi-og">GitHub (@abhi-og)</a>
+</p>
+
+</div>
+
+<p align="center"><sub>✦ ───────────────────────────── ✦</sub></p>
+
+## Three Distinct Chess AIs
+
+| Bot | Architecture | How It Plays |
+| :--- | :--- | :--- |
+| **Play With Me** | Client Web Worker (`PGN Opening Book • Tuned Eval • Negamax`) | Emulates your opening repertoire from `.pgn` history with calibrated search depth (`2–4`) and `±30 cp` human-like variance. |
+| **The Learning AI** | Adaptive Experience Bot (`SQLite / Supabase • UCB1 • TD Updates`) | Starts weak and noisy, then improves after every game by updating Q-values and UCB1 scores in a shared database. |
+| **Impossible to Beat** | Pure Math Engine (`Stockfish 19 WASM • Skill 20`) | 3500+ Elo grandmaster-strength engine powered by NNUE, Alpha-Beta pruning, Zobrist Hashing, and Quiescence Search. |
+
+<p align="center"><sub>✦ ───────────────────────────── ✦</sub></p>
+
+## Tech Stack
+
+- **Framework:** Next.js 16 · React 19 · TypeScript
+- **Styling & UI:** Tailwind CSS 4 · Lucide Icons · `react-chessboard`
+- **Chess & Engines:** `chess.js` · `stockfish` (v19 WASM) · Custom Web Worker Negamax engine
+- **Persistence:** Local SQLite (`data/learning.db`) in development · Supabase Postgres (`supabase/schema.sql`) in production
+
+<p align="center"><sub>✦ ───────────────────────────── ✦</sub></p>
 
 ## Getting Started
 
-First, run the development server:
+### 1. Install dependencies
+
+```bash
+npm install
+```
+
+### 2. Configure environment (optional)
+
+By default, **The Learning AI** uses local SQLite (`data/learning.db`) automatically in local development.
+
+If you want to connect **Supabase Postgres** (e.g. for Vercel deployment), copy `.env.example` to `.env.local` and fill in your credentials:
+
+```bash
+cp .env.example .env.local
+```
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+```
+
+Then run [`supabase/schema.sql`](./supabase/schema.sql) in your Supabase SQL Editor to create the `position_moves` and `games` tables.
+
+### 3. Run the development server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser to start playing.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Available Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `npm run dev` — Start the Next.js development server
+- `npm run build` — Build the production bundle
+- `npm run start` — Start the production server
+- `npm run lint` — Run ESLint
 
-## Learn More
+<p align="center"><sub>✦ ───────────────────────────── ✦</sub></p>
 
-To learn more about Next.js, take a look at the following resources:
+<div align="center">
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Author
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+<a href="https://github.com/abhi-og">
+  <img src="https://avatars.githubusercontent.com/u/274541581?u=bb9bd7c99d3c06284ba7ee76dfedbf591a01bc1e&v=4" width="72" height="72" alt="Abhay (@abhi-og)" />
+</a>
 
-## Deploy on Vercel
+### **Abhay** · [`@abhi-og`](https://github.com/abhi-og)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+<sub>Frontend &amp; full-stack engineer — building useful things and sharing the work in public.</sub>
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+<p>
+  <strong>Focus:</strong> <code>TypeScript</code> · <code>Next.js</code> · <code>CSS</code> · <code>HTML</code>
+</p>
+
+<p>
+  More projects:
+  <a href="https://github.com/abhi-og/abhay-soni-portfolio">abhay-soni-portfolio</a> ·
+  <a href="https://github.com/abhi-og/CampusFLOW">CampusFLOW</a> ·
+  <a href="https://github.com/abhi-og/jee-tracker">jee-tracker</a>
+</p>
+
+</div>
